@@ -10,6 +10,14 @@ from reqproof.models import Priority, Requirement, RequirementKind, SourceRef
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def isolated_trust_store(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Never touch the developer's real ~/.config/reqproof/trusted-commands.json."""
+    path = tmp_path_factory.mktemp("trust") / "trusted.json"
+    monkeypatch.setenv("REQPROOF_TRUST_FILE", str(path))
+    return path
+
+
 @pytest.fixture
 def cfg() -> Config:
     return Config(project="test")

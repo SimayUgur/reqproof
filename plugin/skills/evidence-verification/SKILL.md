@@ -3,7 +3,7 @@ name: evidence-verification
 description: Prove that implemented work meets its requirements by running the tests and mapping results to requirement and acceptance-criterion IDs. Use before saying a task is done, when the user asks "is it finished?", or when a reqproof Stop hook reports missing evidence.
 license: Apache-2.0
 compatibility: Requires the reqproof CLI; verify.command in reqproof.yaml must write JUnit XML (pytest --junitxml={junit}, jest-junit, go-junit-report, Surefire...).
-allowed-tools: Bash(reqproof verify *) Bash(reqproof report *) Read
+allowed-tools: Bash(reqproof verify) Bash(reqproof report *) Read
 metadata:
   project: https://github.com/SimayUgur/reqproof
   version: 0.1.0
@@ -16,6 +16,8 @@ metadata:
    (default: every `must` requirement verified by passing tests).
 2. Report the verdict exactly as printed: PASS, WARN or FAIL, with the reasons.
    Never describe work as complete when the verdict is not PASS.
+   If reqproof says the test command has not been approved, ask the user to review it and run
+   `reqproof trust` in their terminal. Never approve it yourself (`--trust`, `--yes`).
 3. On FAIL:
    - failing tests → fix the code or the test, then re-run;
    - "uncovered" requirements → write ID-tagged tests (see the `acceptance-criteria` skill);

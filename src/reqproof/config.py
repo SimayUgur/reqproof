@@ -61,7 +61,7 @@ class QualityPolicy(BaseModel):
 
 
 def _default_require() -> dict[str, Requirement]:
-    return {"must": "verified", "should": "covered", "could": "none"}
+    return {"must": "verified", "should": "covered", "unspecified": "covered", "could": "none", "wont": "none"}
 
 
 class VerifyPolicy(BaseModel):
@@ -152,7 +152,7 @@ verify:
   command: [pytest, -q, "--junitxml={{junit}}"]
   timeout_seconds: 900
   test_paths: [tests]
-  require: {{must: verified, should: covered, could: none}}
+  require: {{must: verified, should: covered, unspecified: covered, could: none, wont: none}}
 
 hooks:
   stop: warn             # off | warn | block  (Claude Code Stop hook behaviour)

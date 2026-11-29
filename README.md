@@ -66,7 +66,8 @@ pip install "reqproof[all] @ git+https://github.com/SimayUgur/reqproof"   # PyPI
 reqproof demo clinic && cd clinic      # synthetic project: meeting notes + a half-built app with tests
 reqproof analyze notes/                # → quality gate FAIL: a contradiction (24 h vs 48 h), unmeasurable NFRs…
 reqproof handoff                       # → CLAUDE.md, AGENTS.md, .reqproof/TASKS.md, .reqproof/features/
-reqproof verify                        # → runs pytest; FAIL: lists the mandatory requirements with no passing test
+reqproof verify                        # → asks you to approve the test command once, runs pytest;
+                                       #   FAIL: lists the mandatory requirements with no passing test
 reqproof serve                         # → http://127.0.0.1:8765 dashboard
 ```
 
@@ -98,24 +99,34 @@ All nine tests pass — and the work is still not done. That difference is what 
 ## Use it with Claude Code
 
 ```text
-/plugin marketplace add SimayUgur/reqproof
-/plugin install reqproof@reqproof
+/plugin install reqproof --marketplace SimayUgur/reqproof
 ```
+
+(On Claude Code versions before 2.1.275: `/plugin marketplace add SimayUgur/reqproof`, then
+`/plugin install reqproof@reqproof`.)
 
 The plugin needs the CLI on your `PATH` (`pipx install "reqproof[all] @ git+https://github.com/SimayUgur/reqproof"`).
 It adds:
 
 - **Skills** `requirements-quality`, `acceptance-criteria`, `evidence-verification` — portable `SKILL.md`
   files that use only [Agent Skills](https://agentskills.io) standard frontmatter fields.
-- **Subagents** `ba-validator` (read-only requirements review), `acceptance-test-author`, and
-  `independent-verifier` (read-only; cannot edit code, only run and inspect evidence).
+- **Subagents** `ba-validator` (requirements review), `acceptance-test-author`, and `independent-verifier`.
+  The reviewer and verifier have no Write/Edit tools, but they can run shell commands, so treat this as a
+  separation of duties, not a sandbox.
 - **Hooks** — `SessionStart` adds the spec status to context; `Stop` checks evidence before Claude ends a turn.
-  Set `hooks.stop` in `reqproof.yaml` to `off`, `warn` (default: message only) or `block` (runs the tests and
-  sends Claude back to work with the failing IDs; `stop_hook_active` prevents loops).
+  Set `hooks.stop` in `reqproof.yaml` to `off`, `warn` (default: message only, flags missing, stale or imported
+  evidence) or `block` (runs the tests and sends Claude back to work with the failing IDs; `stop_hook_active`
+  prevents loops; an unreadable config blocks instead of silently passing).
 - **MCP server** — `reqproof_status`, `reqproof_analyze`, `reqproof_requirements`, `reqproof_criteria`,
   `reqproof_verify`. Tools only read inside the workspace and only run the *configured* test command.
 
-Projects without `.reqproof/spec.json` are ignored, so the plugin is safe to enable globally.
+Projects without `.reqproof/spec.json` are ignored.
+
+**Command trust.** `verify.command` comes from the repository's `reqproof.yaml`, so reqproof never runs it — from
+the CLI, a hook or the MCP server — until you have approved that exact command for that workspace
+(`reqproof trust`, or the prompt on the first `reqproof verify`). If the command changes, it needs approval
+again. Approvals are stored in your user config directory, outside every repository. To stop an agent from
+editing the policy, add `"deny": ["Edit(reqproof.yaml)", "Write(reqproof.yaml)"]` to your Claude Code permissions.
 
 **Codex and other agents:** `reqproof handoff` writes the same instructions to `AGENTS.md`; the MCP server works with
 any MCP client; the CLI works anywhere.
@@ -152,6 +163,8 @@ requirement to be covered. Change it in `reqproof.yaml`.
   with: { sarif_file: reqproof.sarif }
 - run: pytest --junitxml=junit.xml || true
 - run: reqproof verify --junit junit.xml          # evidence is labelled "imported results"
+# or let reqproof run the tests itself (the workflow author approves the command explicitly):
+- run: reqproof verify --trust
 ```
 
 ## Configuration
@@ -171,7 +184,9 @@ per token).
 - **Deterministic rules decide; an LLM may only propose.** Model-proposed requirements must quote an excerpt
   that exists in the source (exact or ≥80 % token match), otherwise they are rejected and reported (RP016).
   Model findings must reference real IDs and do not affect the gate unless you opt in.
-- **Evidence comes from executed tests, not from claims.** Imported results are labelled as such.
+- **Evidence comes from executed tests, not from claims.** Imported results are labelled as such, and evidence
+  records the commit, a fingerprint of uncommitted changes and the config hash, so stale evidence is detected.
+- **Fail closed.** Ambiguous test-to-ID links link to nothing; a spec with nothing verified is never PASS.
 - **Everything traces to a source line or a test result.**
 - **No hidden state.** A spec is a JSON file you can diff and review in a pull request.
 
@@ -182,7 +197,8 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) and the [decision records](docs/adr/).
 - English-language rules only in v0.1. Extraction from free text is heuristic and misses requirements phrased
   without modal verbs; use an LLM provider or structured inputs for better recall.
 - Drafted acceptance criteria are generic until a human or an LLM refines them — they are marked as drafts.
-- Comment-based linking reads Python test files only; other languages link through test names or JUnit properties.
+- Comment-based linking reads Python test files only (parsed with `ast`); other languages link through test
+  names or JUnit properties.
 - The rule benchmark is small (60 statements), author-labelled and used during development.
 - The web server has no authentication; it binds to 127.0.0.1 and must not be exposed.
 - Not yet published on PyPI; install from Git.

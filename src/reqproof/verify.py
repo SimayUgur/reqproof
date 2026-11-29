@@ -15,22 +15,25 @@ Tests are linked to requirement / acceptance-criterion IDs through:
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import os
 import platform
 import re
 import shlex
+import signal
 import subprocess  # nosec B404 - running the configured test command is the purpose of verify
 import sys
 import tempfile
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 
 from defusedxml import ElementTree as SafeET
 
 from . import __version__
-from .config import Config
+from .config import CONFIG_FILENAME, STATE_DIRNAME, Config
 from .models import (
     Evidence,
     ExecutionRecord,
@@ -43,12 +46,25 @@ from .models import (
     TraceStatus,
     utcnow,
 )
+from .trust import is_trusted
 
 MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
 
 class VerificationError(RuntimeError):
     pass
+
+
+class UntrustedCommandError(VerificationError):
+    """The configured test command has not been approved for this workspace."""
+
+    def __init__(self, command: list[str]) -> None:
+        super().__init__(
+            "The test command in reqproof.yaml has not been approved for this workspace:\n"
+            f"  {shlex.join(command)}\n"
+            "Review it, then run `reqproof trust` in a terminal (or `reqproof verify --trust`)."
+        )
+        self.command = command
 
 
 # --------------------------------------------------------------------------- JUnit
@@ -95,55 +111,113 @@ def parse_junit(xml_bytes: bytes) -> list[TestCaseResult]:
 # --------------------------------------------------------------------------- linking
 
 
+_SEP = r"[-_.\s]"
+
+
 def id_pattern(ids: Iterable[str]) -> dict[str, re.Pattern[str]]:
-    """Separator-tolerant, case-insensitive patterns: AC-001-01 matches ``ac_001_01``."""
+    """Case-insensitive patterns that tolerate a different separator but never a missing one.
+
+    ``AC-001-01`` matches ``test_ac_001_01_x`` and ``covers: AC-001-01``; it does not match
+    ``ac_001_011``, ``ac00101`` or a longer ID such as ``AC-001-01-2``. ``FR-1`` does not match
+    ``fr_1_1`` (which could be ``FR-1.1``): ambiguous text links to nothing.
+    """
     patterns: dict[str, re.Pattern[str]] = {}
     for ident in ids:
         parts = [re.escape(p) for p in re.split(r"[-_.\s]+", ident) if p]
-        body = r"[-_.\s]?".join(parts)
-        patterns[ident] = re.compile(rf"(?<![A-Za-z0-9]){body}(?![0-9])", re.IGNORECASE)
+        body = _SEP.join(parts)
+        patterns[ident] = re.compile(rf"(?<![A-Za-z0-9]){body}(?![A-Za-z0-9]|[-_.]\d)", re.IGNORECASE)
     return patterns
 
 
-_DEF_LINE = re.compile(r"^[ \t]*(?:async[ \t]+)?def[ \t]+(test\w*)[ \t]*\(")
+@dataclass(frozen=True)
+class PythonTest:
+    module: str  # dotted path relative to the workspace root, e.g. "tests.test_booking"
+    cls: str | None
+    func: str
+    file: str
+    text: str  # comments directly above, decorators, signature, docstring and body (+ class docstring)
 
 
-def _python_test_bodies(paths: list[Path]) -> dict[str, str]:
-    """Map Python test function names to their decorators, comments and body (best effort).
+def _module_name(file: Path, root: Path) -> str:
+    try:
+        rel = file.resolve().relative_to(root.resolve())
+    except ValueError:
+        rel = Path(file.name)
+    return ".".join(rel.with_suffix("").parts)
 
-    A block starts at the decorator/comment lines directly above ``def test_*`` and ends where
-    the next test block starts, so IDs never leak between neighbouring tests.
-    """
-    bodies: dict[str, str] = {}
+
+def _block(lines: list[str], node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    """Comment lines directly above + decorators + the function itself."""
+    start = min([d.lineno for d in node.decorator_list] + [node.lineno])
+    j = start - 1
+    while j > 0 and lines[j - 1].strip().startswith("#"):
+        j -= 1
+    return "\n".join(lines[j : node.end_lineno])
+
+
+def _class_header(lines: list[str], node: ast.ClassDef) -> str:
+    decorators = ["\n".join(lines[d.lineno - 1 : d.end_lineno or d.lineno]) for d in node.decorator_list]
+    return "\n".join([ast.get_docstring(node) or "", *decorators])
+
+
+def _test_files(base: Path) -> list[Path]:
+    if base.is_file():
+        return [base]
+    return sorted(set(base.rglob("test*.py")) | set(base.rglob("*_test.py")))
+
+
+def collect_python_tests(root: Path, paths: list[Path]) -> list[PythonTest]:
+    """Parse test files with ``ast`` so text is attributed to exactly one test function."""
+    found: list[PythonTest] = []
+    funcs = (ast.FunctionDef, ast.AsyncFunctionDef)
     for base in paths:
-        files = [base] if base.is_file() else sorted(set(base.rglob("test*.py")) | set(base.rglob("*_test.py")))
-        for file in files:
+        for file in _test_files(base):
             try:
-                lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
-            except OSError:
+                source = file.read_text(encoding="utf-8", errors="replace")
+                tree = ast.parse(source)
+            except (OSError, SyntaxError, ValueError):
                 continue
-            starts: list[tuple[int, str]] = []
-            for i, line in enumerate(lines):
-                m = _DEF_LINE.match(line)
-                if not m:
-                    continue
-                j = i
-                while j > 0 and lines[j - 1].lstrip().startswith(("@", "#")):
-                    j -= 1
-                starts.append((j, m.group(1)))
-            for k, (j, name) in enumerate(starts):
-                stop = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
-                bodies[name] = bodies.get(name, "") + "\n" + "\n".join(lines[j:stop])
-    return bodies
+            lines = source.splitlines()
+            module = _module_name(file, root)
+            for node in tree.body:
+                if isinstance(node, funcs) and node.name.startswith("test"):
+                    found.append(PythonTest(module, None, node.name, str(file), _block(lines, node)))
+                elif isinstance(node, ast.ClassDef):
+                    header = _class_header(lines, node)
+                    for item in node.body:
+                        if isinstance(item, funcs) and item.name.startswith("test"):
+                            text = header + "\n" + _block(lines, item)
+                            found.append(PythonTest(module, node.name, item.name, str(file), text))
+    return found
 
 
-def link_tests(tests: list[TestCaseResult], spec: Spec, test_paths: list[Path]) -> None:
+def _match_python_test(t: TestCaseResult, candidates: list[PythonTest]) -> PythonTest | None:
+    """Pick the single source function for a JUnit test case, or None when ambiguous."""
+    func = t.name.split("[", 1)[0]
+    pool = [c for c in candidates if c.func == func]
+    if t.file:
+        wanted = t.file.replace("\\", "/")
+        pool = [c for c in pool if c.file.replace("\\", "/").endswith(wanted)]
+    if t.classname:
+        cn = t.classname
+
+        def same(c: PythonTest) -> bool:
+            dotted = f"{c.module}.{c.cls}" if c.cls else c.module
+            return cn == dotted or cn.endswith("." + dotted) or dotted.endswith("." + cn)
+
+        pool = [c for c in pool if same(c)]
+    return pool[0] if len(pool) == 1 else None
+
+
+def link_tests(tests: list[TestCaseResult], spec: Spec, test_paths: list[Path], root: Path | None = None) -> None:
     patterns = id_pattern(spec.all_ids())
-    bodies = _python_test_bodies([p for p in test_paths if p.exists()])
+    existing = [p for p in test_paths if p.exists()]
+    sources = collect_python_tests(root or Path.cwd(), existing)
     for t in tests:
         haystack = " ".join(filter(None, [t.name, t.classname or "", " ".join(t.linked_ids)]))
-        func = t.name.split("[", 1)[0]
-        haystack += "\n" + bodies.get(func, "")
+        source = _match_python_test(t, sources)
+        if source is not None:
+            haystack += "\n" + source.text
         found = [ident for ident, pat in patterns.items() if pat.search(haystack)]
         t.linked_ids = sorted(set(found))
 
@@ -161,22 +235,40 @@ def _status(statuses: list[TestStatus]) -> TraceStatus:
     return TraceStatus.UNVERIFIED
 
 
+_PRIO_ORDER = [Priority.MUST, Priority.SHOULD, Priority.UNSPECIFIED, Priority.COULD, Priority.WONT]
+
+
 def build_trace(spec: Spec, tests: list[TestCaseResult]) -> list[TraceRow]:
     by_id: dict[str, list[TestCaseResult]] = {}
     for t in tests:
         for ident in t.linked_ids:
-            by_id.setdefault(ident, []).append(t)
+            by_id.setdefault(ident.upper(), []).append(t)
     rows: list[TraceRow] = []
     ac_status: dict[str, TraceStatus] = {}
+    req_prio = {r.id: r.priority for r in spec.requirements}
+    story_prio = {s.id: s.priority for s in spec.stories}
     for ac in spec.acceptance_criteria:
-        linked = by_id.get(ac.id, [])
+        linked = by_id.get(ac.id.upper(), [])
         st = _status([t.status for t in linked])
         ac_status[ac.id] = st
+        prios = [req_prio[r] for r in ac.requirement_ids if r in req_prio]
+        if not prios and ac.story_id in story_prio:
+            prios = [story_prio[ac.story_id]]
+        prio = min(prios, key=_PRIO_ORDER.index) if prios else Priority.UNSPECIFIED
         rows.append(
-            TraceRow(id=ac.id, kind="acceptance_criterion", status=st, tests=[t.name for t in linked], children=[])
+            TraceRow(
+                id=ac.id,
+                kind="acceptance_criterion",
+                priority=prio,
+                status=st,
+                tests=sorted({t.name for t in linked}),
+                children=list(ac.requirement_ids),
+            )
         )
     for req in spec.requirements:
-        direct = by_id.get(req.id, []) + (by_id.get(req.original_id.upper(), []) if req.original_id else [])
+        direct = list(by_id.get(req.id.upper(), []))
+        if req.original_id and req.original_id.upper() != req.id.upper():
+            direct += by_id.get(req.original_id.upper(), [])
         acs = [ac.id for ac in spec.acceptance_criteria if req.id in ac.requirement_ids]
         child_states = [ac_status[a] for a in acs]
         direct_state = _status([t.status for t in direct]) if direct else None
@@ -227,16 +319,25 @@ def decide(
         fail = True
         reasons.append(f"{len(failing)} failing test(s): {', '.join(failing[:5])}{'…' if len(failing) > 5 else ''}")
     rules = cfg.verify.require
-    for row in trace:
-        if row.kind != "requirement":
-            continue
-        level = rules.get((row.priority or Priority.UNSPECIFIED).value, "none")
+    req_rows = [r for r in trace if r.kind == "requirement"]
+    ac_rows = [r for r in trace if r.kind == "acceptance_criterion"]
+    if not req_rows and not ac_rows:
+        fail = True
+        reasons.append("The specification has no requirements or acceptance criteria; there is nothing to verify.")
+    elif not any(r.status is TraceStatus.VERIFIED for r in trace):
+        fail = True
+        reasons.append("No requirement or acceptance criterion is verified by a passing, linked test.")
+    # Criteria that trace to a requirement are judged through that requirement; others on their own.
+    gated = req_rows + [r for r in ac_rows if not r.children]
+    for row in gated:
+        level = rules.get((row.priority or Priority.UNSPECIFIED).value, "covered")
+        label = "criterion " + row.id if row.kind == "acceptance_criterion" else row.id
         if level == "verified" and row.status is not TraceStatus.VERIFIED:
             fail = True
-            reasons.append(f"{row.id} ({row.priority}) is {row.status}; policy requires verified.")
+            reasons.append(f"{label} ({row.priority}) is {row.status}; policy requires verified.")
         elif level == "covered" and row.status in (TraceStatus.UNCOVERED, TraceStatus.FAILING):
             warn = True
-            reasons.append(f"{row.id} ({row.priority}) is {row.status}; policy expects at least one linked test.")
+            reasons.append(f"{label} ({row.priority}) is {row.status}; policy expects at least one linked test.")
     if fail:
         return GateVerdict.FAIL, reasons
     if warn:
@@ -257,29 +358,42 @@ def _git(root: Path, *args: str) -> str | None:
 
 
 def run_tests(cfg: Config, root: Path, junit_path: Path) -> ExecutionRecord:
-    """Execute the configured command without a shell. ``{junit}`` is substituted."""
-    command = [part.replace("{junit}", str(junit_path)) for part in cfg.verify.command]
-    if not command:
+    """Execute the configured command without a shell. ``{junit}`` is substituted.
+
+    The command must have been approved for this workspace (see ``reqproof trust``). On timeout the
+    whole process group is killed so no test processes are left behind.
+    """
+    if not cfg.verify.command:
         raise VerificationError("verify.command is empty")
+    if not is_trusted(root, cfg.verify.command):
+        raise UntrustedCommandError(cfg.verify.command)
+    command = [part.replace("{junit}", str(junit_path)) for part in cfg.verify.command]
     started = utcnow()
     t0 = time.monotonic()
     timed_out = False
+    posix = os.name == "posix"
     try:
-        proc = subprocess.run(  # nosec B603 - argv list, no shell; command comes from the committed config
+        proc = subprocess.Popen(  # nosec B603 - argv list, no shell; command approved via reqproof trust
             command,
             cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=cfg.verify.timeout_seconds,
-            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             env={**os.environ, "REQPROOF_VERIFY": "1"},
+            start_new_session=posix,
         )
-        code, output = proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-    except subprocess.TimeoutExpired as exc:
-        timed_out, code = True, None
-        output = str(exc.stdout or "")
     except FileNotFoundError as exc:
         raise VerificationError(f"Cannot run {shlex.join(command)}: {exc}") from exc
+    try:
+        out_bytes, _ = proc.communicate(timeout=cfg.verify.timeout_seconds)
+        code: int | None = proc.returncode
+    except subprocess.TimeoutExpired:
+        timed_out, code = True, None
+        if posix:
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:  # pragma: no cover - Windows
+            proc.kill()
+        out_bytes, _ = proc.communicate()
+    output = (out_bytes or b"").decode("utf-8", errors="replace")
     return ExecutionRecord(
         mode="executed_by_reqproof",
         command=command,
@@ -289,6 +403,31 @@ def run_tests(cfg: Config, root: Path, junit_path: Path) -> ExecutionRecord:
         output_tail=output[-4000:],
         timed_out=timed_out,
     )
+
+
+def worktree_fingerprint(root: Path) -> str | None:
+    """Hash of HEAD + uncommitted changes + untracked files (excluding .reqproof/). None outside git."""
+    if _git(root, "rev-parse", "--is-inside-work-tree") != "true":
+        return None
+    exclude = f":(exclude){STATE_DIRNAME}"
+    head = _git(root, "rev-parse", "HEAD")
+    diff = _git(root, "diff", "HEAD" if head else "--cached", "--binary", "--", ".", exclude) or ""
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", ".", exclude) or ""
+    h = hashlib.sha256((head or "no-commit").encode() + b"\0" + diff.encode())
+    for rel in sorted(untracked.splitlines())[:5000]:
+        path = root / rel
+        h.update(rel.encode() + b"\0")
+        try:
+            if path.is_file() and path.stat().st_size <= 10 * 1024 * 1024:
+                h.update(hashlib.sha256(path.read_bytes()).digest())
+        except OSError:
+            continue
+    return h.hexdigest()
+
+
+def config_digest(root: Path) -> str | None:
+    path = root / CONFIG_FILENAME
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
 def spec_digest(spec: Spec) -> str:
@@ -324,7 +463,7 @@ def verify(
     if junit_bytes is None:  # pragma: no cover - both branches above set it
         raise VerificationError("no test results to verify")
     tests = parse_junit(junit_bytes)
-    link_tests(tests, spec, [root / p for p in cfg.verify.test_paths])
+    link_tests(tests, spec, [root / p for p in cfg.verify.test_paths], root)
     trace = build_trace(spec, tests)
     verdict, reasons = decide(spec, cfg, trace, tests, execution)
     summary = {
@@ -346,6 +485,8 @@ def verify(
         results_sha256=hashlib.sha256(junit_bytes).hexdigest(),
         git_commit=_git(root, "rev-parse", "HEAD"),
         git_dirty=None if dirty is None else bool(dirty),
+        worktree_sha256=worktree_fingerprint(root),
+        config_sha256=config_digest(root),
         environment={"python": sys.version.split()[0], "platform": platform.platform(), "cwd": str(root)},
         execution=execution,
         tests=tests,

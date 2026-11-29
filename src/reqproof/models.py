@@ -241,6 +241,8 @@ class Evidence(BaseModel):
     results_sha256: str | None = None
     git_commit: str | None = None
     git_dirty: bool | None = None
+    worktree_sha256: str | None = None  # HEAD + uncommitted changes + untracked files at verification time
+    config_sha256: str | None = None  # reqproof.yaml used for the run
     environment: dict[str, Any] = Field(default_factory=dict)
     execution: ExecutionRecord
     tests: list[TestCaseResult] = Field(default_factory=list)

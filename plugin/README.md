@@ -6,9 +6,11 @@ executed tests instead of claims.
 
 ## Install
 ```text
-/plugin marketplace add SimayUgur/reqproof
-/plugin install reqproof@reqproof
+/plugin install reqproof --marketplace SimayUgur/reqproof
 ```
+
+(On Claude Code versions before 2.1.275: `/plugin marketplace add SimayUgur/reqproof`, then
+`/plugin install reqproof@reqproof`.)
 The plugin calls the `reqproof` CLI, which must be on your PATH:
 `pipx install "reqproof[all] @ git+https://github.com/SimayUgur/reqproof"`.
 

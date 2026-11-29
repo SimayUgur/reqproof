@@ -19,7 +19,7 @@ def client(workspace: Path):
 
     from reqproof.server import create_app
 
-    return TestClient(create_app(workspace))
+    return TestClient(create_app(workspace), base_url="http://127.0.0.1")
 
 
 def test_health_and_security_headers(client):
@@ -62,7 +62,7 @@ def test_api_rejects_bad_input(client):
 
 
 def test_no_command_execution_endpoint(client):
-    paths = {route.path for route in client.app.routes}
+    paths = {route.path for route in client.app.app.routes}
     assert not any("exec" in p or "run-tests" in p or "shell" in p for p in paths)
 
 
@@ -77,6 +77,7 @@ def test_mcp_tools_work_and_stay_inside_workspace(workspace: Path):
     assert mcp_server.reqproof_requirements("csv")[0]["id"] == "REQ-001"
     assert mcp_server.reqproof_criteria("REQ-001")
     assert "error" in mcp_server.reqproof_analyze(["../../etc/passwd"])
+    assert "not been approved" in mcp_server.reqproof_verify()["error"]  # model cannot run unapproved commands
 
 
 def test_plugin_and_marketplace_manifests_are_valid_json():

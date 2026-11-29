@@ -12,6 +12,7 @@ import yaml
 from reqproof.cli import main
 from reqproof.handoff import BEGIN, END, upsert_block
 from reqproof.hooks import session_start_hook, stop_hook
+from reqproof.trust import trust
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -46,7 +47,8 @@ def test_end_to_end_demo_project(tmp_path: Path, monkeypatch, capsys):
     assert main(["handoff"]) == 0
     assert "reqproof:begin" in (demo / "CLAUDE.md").read_text()
     assert (demo / "AGENTS.md").exists() and list((demo / ".reqproof" / "features").glob("*.feature"))
-    assert main(["verify"]) == 1  # partial implementation → FAIL with reasons
+    assert main(["verify"]) == 2  # non-interactive and the command is not approved yet → refuses to run
+    assert main(["verify", "--trust"]) == 1  # partial implementation → FAIL with reasons
     out = capsys.readouterr().out
     assert "REQ-007 (must) is uncovered" in out
     ev = json.loads((demo / ".reqproof" / "evidence.json").read_text())
@@ -82,9 +84,12 @@ def test_stop_hook_modes(tmp_path: Path, monkeypatch):
     _set_hook_mode(demo, "off")
     assert stop_hook(stdin) == (0, "")
 
-    _set_hook_mode(
-        demo, "block", [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--junitxml={junit}"]
-    )
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--junitxml={junit}"]
+    _set_hook_mode(demo, "block", command)
+    code, out = stop_hook(stdin)
+    assert "not been approved" in json.loads(out)["systemMessage"]  # untrusted → tests are not run
+    assert not (demo / ".reqproof" / "evidence.json").exists()
+    trust(demo, command)
     code, out = stop_hook(stdin)
     decision = json.loads(out)
     assert code == 0 and decision["decision"] == "block" and "REQ-007" in decision["reason"]

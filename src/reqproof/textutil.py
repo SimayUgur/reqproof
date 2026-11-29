@@ -87,7 +87,7 @@ STOPWORDS = frozenset(
 )
 
 MODAL_PATTERN = re.compile(
-    r"\b(shall not|must not|should not|will not|won't|shall|must|should|will need to|needs? to|has to|have to|"
+    r"\b(shall not|must not|should not|will not|won't|shall|must|should|will need to|will|needs? to|has to|have to|"
     r"is required to|are required to|is expected to|are expected to|would like|wants? to|may|could|can't|cannot)\b",
     re.IGNORECASE,
 )

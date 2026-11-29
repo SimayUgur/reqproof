@@ -44,10 +44,10 @@ def upsert_block(path: Path, block: str) -> str:
         path.write_text(block + "\n", encoding="utf-8")
         return "created"
     text = path.read_text(encoding="utf-8")
-    if BEGIN in text and END in text:
-        start = text.index(BEGIN)
-        end = text.index(END) + len(END)
-        new = text[:start] + block + text[end:]
+    start = text.find(BEGIN)
+    end = text.find(END, start + len(BEGIN)) if start != -1 else -1
+    if start != -1 and end != -1:
+        new = text[:start] + block + text[end + len(END) :]
     else:
         new = text.rstrip() + "\n\n" + block + "\n"
     if new == text:

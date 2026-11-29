@@ -6,11 +6,16 @@ Exit codes: 0 success · 1 quality/verification gate failed · 2 usage or config
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
+import shlex
 import shutil
 import sys
 from importlib import resources
 from pathlib import Path
+
+import yaml
+from pydantic import ValidationError
 
 from . import __version__
 from .config import CONFIG_FILENAME, find_root, load_config, write_template
@@ -20,6 +25,7 @@ from .pipeline import TEXT_SUFFIXES, IntakeError, read_source, run_analysis
 from .quality import RULES
 from .report import evidence_markdown, gherkin_features, sarif, spec_markdown, trace_csv
 from .store import Store
+from .trust import is_trusted, trust
 from .verify import VerificationError, spec_digest, verify
 
 _COLORS = {"pass": "\033[32m", "warn": "\033[33m", "fail": "\033[31m"}  # nosec B105 - verdict names, not passwords
@@ -156,6 +162,17 @@ def cmd_verify(args: argparse.Namespace) -> int:
     cfg = load_config(root)
     store = Store(root)
     spec = _require_spec(store)
+    if not args.junit and not is_trusted(root, cfg.verify.command):
+        if args.trust or _confirm_command(cfg.verify.command):
+            trust(root, cfg.verify.command)
+        else:
+            command = shlex.join(cfg.verify.command)
+            print(
+                f"error: the test command has not been approved for this workspace:\n  {command}\n"
+                "Run `reqproof trust` after reviewing it, or pass --trust.",
+                file=sys.stderr,
+            )
+            return 2
     try:
         ev = verify(spec, cfg, root, junit_file=Path(args.junit) if args.junit else None)
     except VerificationError as exc:
@@ -178,6 +195,29 @@ def cmd_verify(args: argparse.Namespace) -> int:
             print(f"  - {r}")
         print(f"Saved .reqproof/evidence.json and .reqproof/EVIDENCE.md (run {run_id}).")
     return _gate_exit(ev.verdict, args.fail_on)
+
+
+def _confirm_command(command: list[str]) -> bool:
+    if not sys.stdin.isatty():
+        return False
+    print(f"reqproof will run this test command from reqproof.yaml:\n  {shlex.join(command)}")
+    return input("Trust it for this workspace? [y/N] ").strip().lower() in {"y", "yes"}
+
+
+def cmd_trust(args: argparse.Namespace) -> int:
+    root = find_root()
+    cfg = load_config(root)
+    command = cfg.verify.command
+    print(f"Workspace: {root}\nTest command: {shlex.join(command)}")
+    if is_trusted(root, command):
+        print("Already trusted.")
+        return 0
+    if not args.yes and not _confirm_command(command):
+        print("Not trusted. Re-run in a terminal, or with --yes after reviewing the command.", file=sys.stderr)
+        return 2
+    path = trust(root, command)
+    print(f"Trusted. Recorded in {path}")
+    return 0
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -226,8 +266,11 @@ def cmd_hook(args: argparse.Namespace) -> int:
     handler = stop_hook if args.event == "stop" else session_start_hook
     try:
         code, out = handler(stdin_text)
-    except Exception as exc:  # a broken hook must never wedge the user's session
-        print(f"reqproof hook error: {exc}", file=sys.stderr)
+    except Exception as exc:  # an internal bug must not wedge the session
+        if args.event == "stop":  # but it must not silently approve "done" either
+            print(json.dumps({"systemMessage": f"reqproof hook error ({exc}); evidence was NOT checked."}))
+        else:
+            print(f"reqproof hook error: {exc}", file=sys.stderr)
         return 0
     if out:
         print(out)
@@ -249,8 +292,17 @@ def cmd_serve(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     print(f"reqproof UI for {root} → http://{args.host}:{args.port}")
-    uvicorn.run(create_app(root), host=args.host, port=args.port, log_level="warning")
+    extra = () if args.host in ("127.0.0.1", "localhost", "::1") or _is_wildcard(args.host) else (args.host,)
+    uvicorn.run(create_app(root, extra), host=args.host, port=args.port, log_level="warning")
     return 0
+
+
+def _is_wildcard(host: str) -> bool:
+    """A wildcard bind address keeps the local-only Host allow-list (remote browsers are refused)."""
+    try:
+        return ipaddress.ip_address(host).is_unspecified
+    except ValueError:
+        return False
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
@@ -321,10 +373,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("verify", help="run tests (or import JUnit XML) and produce traceable evidence")
     s.add_argument("--junit", help="use an existing JUnit XML file instead of running verify.command")
+    s.add_argument("--trust", action="store_true", help="approve verify.command for this workspace and run it")
     s.add_argument("--json", action="store_true")
     s.add_argument("--show", type=int, default=10)
     s.add_argument("--fail-on", choices=["fail", "warn", "never"], default="fail")
     s.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser("trust", help="approve the test command in reqproof.yaml for this workspace")
+    s.add_argument("--yes", action="store_true", help="approve without an interactive prompt")
+    s.set_defaults(func=cmd_trust)
 
     s = sub.add_parser("report", help="export the spec or evidence")
     s.add_argument("--format", choices=["md", "sarif", "evidence", "csv", "features"], default="md")
@@ -366,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {exc.code}", file=sys.stderr)
             return 2
         raise
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, yaml.YAMLError, ValidationError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

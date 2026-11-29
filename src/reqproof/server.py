@@ -3,6 +3,9 @@
 Security posture for v0.1 (see SECURITY.md):
 
 * binds to 127.0.0.1 by default and has **no authentication** — it is a local workbench;
+* rejects requests whose Host header is not an allowed local name (blocks DNS rebinding) and
+  cross-origin POSTs (Origin check);
+* caps request bodies while streaming, so chunked uploads cannot bypass the limit;
 * never executes commands: verification through the API only accepts JUnit XML content;
 * request sizes are capped, all rendering in the UI uses ``textContent`` (no HTML injection),
   and a strict Content-Security-Policy forbids inline scripts.
@@ -10,9 +13,12 @@ Security posture for v0.1 (see SECURITY.md):
 
 from __future__ import annotations
 
+import json
+from collections.abc import Awaitable, Callable, MutableMapping
 from importlib import resources
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -43,7 +49,85 @@ class VerifyIn(BaseModel):
     junit_xml: str = Field(min_length=1, max_length=20 * 1024 * 1024)
 
 
-def create_app(root: Path) -> FastAPI:
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+Scope = MutableMapping[str, Any]
+Message = MutableMapping[str, Any]
+Receive = Callable[[], Awaitable[Message]]
+Send = Callable[[Message], Awaitable[None]]
+
+
+class GuardMiddleware:
+    """Pure ASGI guard: Host allow-list, same-origin POSTs, streaming body-size limit."""
+
+    def __init__(self, app: Any, allowed_hosts: tuple[str, ...], max_body: int) -> None:
+        self.app = app
+        self.allowed = {h.lower() for h in allowed_hosts}
+        self.max_body = max_body
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        host = _hostname(headers.get("host", ""))
+        if host not in self.allowed:
+            await _reject(send, 400, "invalid host header")
+            return
+        origin = headers.get("origin")
+        if scope.get("method") not in ("GET", "HEAD", "OPTIONS") and origin and _hostname(origin) not in self.allowed:
+            await _reject(send, 403, "cross-origin request refused")
+            return
+        if scope.get("method") in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        # Buffer the body (bounded) before the app sees it: chunked uploads cannot bypass the limit.
+        chunks: list[bytes] = []
+        size = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > self.max_body:
+                await _reject(send, 413, "request too large")
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+        body = b"".join(chunks)
+        sent = False
+
+        async def replay() -> Message:
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
+def _hostname(value: str) -> str:
+    value = value.strip()
+    if "://" not in value:
+        value = "//" + value
+    return (urlsplit(value).hostname or "").lower()
+
+
+async def _reject(send: Send, status: int, detail: str) -> None:
+    body = json.dumps({"detail": detail}).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
+def create_app(root: Path, extra_hosts: tuple[str, ...] = ()) -> Any:
     app = FastAPI(title="reqproof", version=__version__, docs_url="/api/docs", redoc_url=None)
     store = Store(root)
     static = resources.files("reqproof") / "web"
@@ -148,4 +232,4 @@ def create_app(root: Path) -> FastAPI:
     def css() -> FileResponse:
         return _static("styles.css", "text/css")
 
-    return app
+    return GuardMiddleware(app, LOCAL_HOSTS + tuple(extra_hosts), MAX_BODY)

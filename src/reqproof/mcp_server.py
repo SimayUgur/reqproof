@@ -13,6 +13,7 @@ from typing import Any
 from .config import find_root, load_config
 from .pipeline import IntakeError, read_source, run_analysis
 from .store import Store
+from .trust import is_trusted
 from .verify import VerificationError, verify
 
 try:  # MCP SDK v2
@@ -130,8 +131,14 @@ def reqproof_verify() -> dict[str, Any]:
     spec = store.load_spec()
     if spec is None:
         return {"error": "No specification. Call reqproof_analyze first."}
+    cfg = load_config(root)
+    if not is_trusted(root, cfg.verify.command):
+        return {
+            "error": "The test command in reqproof.yaml has not been approved for this workspace. "
+            "Ask the user to review it and run `reqproof trust` in a terminal. Do not run it yourself."
+        }
     try:
-        ev = verify(spec, load_config(root), root)
+        ev = verify(spec, cfg, root)
     except VerificationError as exc:
         return {"error": str(exc)}
     store.save_evidence(ev)

@@ -78,7 +78,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 ignore = ["S603", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S108"]
+"tests/**" = ["S101", "S108", "S607"]
 "benchmarks/**" = ["S101"]
 "src/reqproof/demo/**" = ["S101"]
 "examples/**" = ["S101"]

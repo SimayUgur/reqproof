@@ -59,4 +59,4 @@ jobs:
         run: |
           cd examples/expense-approvals
           reqproof analyze requirements/ --sarif reqproof.sarif --fail-on fail
-          reqproof verify --fail-on fail
+          reqproof verify --trust --fail-on fail

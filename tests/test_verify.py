@@ -8,7 +8,9 @@ import pytest
 from reqproof.config import Config, VerifyPolicy
 from reqproof.models import ExecutionRecord, GateVerdict, TestStatus, TraceStatus
 from reqproof.pipeline import run_analysis, source_from_bytes
+from reqproof.trust import trust
 from reqproof.verify import (
+    UntrustedCommandError,
     VerificationError,
     build_trace,
     decide,
@@ -126,6 +128,9 @@ def test_verify_executes_real_tests(spec, tmp_path: Path):
             timeout_seconds=120,
         )
     )
+    with pytest.raises(UntrustedCommandError):
+        verify(spec, cfg, tmp_path)  # never runs an unapproved command
+    trust(tmp_path, cfg.verify.command)
     ev = verify(spec, cfg, tmp_path)
     assert ev.execution.mode == "executed_by_reqproof" and ev.execution.exit_code == 1
     assert ev.summary["passed"] == 1 and ev.summary["failed"] == 1
@@ -135,9 +140,11 @@ def test_verify_executes_real_tests(spec, tmp_path: Path):
 
 def test_verify_reports_missing_junit_and_missing_command(spec, tmp_path: Path):
     cfg = Config(verify=VerifyPolicy(command=[sys.executable, "-c", "print('no junit')"]))
+    trust(tmp_path, cfg.verify.command)
     with pytest.raises(VerificationError, match="did not write JUnit"):
         verify(spec, cfg, tmp_path)
     cfg = Config(verify=VerifyPolicy(command=["definitely-not-a-real-binary-xyz"]))
+    trust(tmp_path, cfg.verify.command)
     with pytest.raises(VerificationError, match="Cannot run"):
         verify(spec, cfg, tmp_path)
 

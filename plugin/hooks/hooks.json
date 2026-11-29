@@ -12,7 +12,7 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/reqproof-hook.sh stop", "timeout": 900 }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/reqproof-hook.sh stop", "timeout": 1200 }
         ]
       }
     ]

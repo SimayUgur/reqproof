@@ -10,3 +10,7 @@
 - Claude Code plugin (skills, subagents, SessionStart/Stop hooks, MCP server) and marketplace manifest.
 - Optional LLM enrichment (Anthropic, OpenAI-compatible, Azure OpenAI) with provenance guard and token ledger.
 - Local web UI and REST API; SARIF, Markdown, CSV and Gherkin exports; synthetic demo project; rule benchmark.
+- Hardened before release after an independent review: AST-based test linking (no ID leakage between tests or
+  same-named tests), stricter ID matching, no vacuous PASS, command trust-on-first-use, stale/imported-evidence
+  detection in the Stop hook, fail-closed hook on invalid config, process-group kill on timeout, Host/Origin
+  checks and streaming body limits in the local server.
