@@ -1,0 +1,13 @@
+# Synthetic example that passes both gates. Used by CI to dogfood reqproof.
+version: 1
+project: expense-approvals-example
+provider: {name: offline}
+quality:
+  nfr_checklist: [security, performance, privacy, observability]
+  gate: {max_errors: 0, max_warnings: 5, min_score: 80}
+verify:
+  command: [python, -m, pytest, -q, -p, "no:cacheprovider", "--junitxml={junit}", tests]
+  timeout_seconds: 120
+  test_paths: [tests]
+  require: {must: verified, should: covered, could: none}
+hooks: {stop: warn}

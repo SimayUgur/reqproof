@@ -1,0 +1,20 @@
+{
+  "description": "reqproof: add spec status at session start; check verification evidence before Claude stops (mode set by hooks.stop in reqproof.yaml). Projects without .reqproof/spec.json are ignored.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/reqproof-hook.sh session-start", "timeout": 30 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/reqproof-hook.sh stop", "timeout": 900 }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+{"id": 1, "text": "The system shall send a confirmation email to the customer within 2 minutes of a successful payment.", "kind": "functional", "expected": []}
+{"id": 2, "text": "The dashboard should be fast and intuitive.", "kind": "functional", "expected": ["RP001"]}
+{"id": 3, "text": "The checkout page shall load in under 1.5 seconds at the 95th percentile.", "kind": "non_functional", "category": "performance", "expected": []}
+{"id": 4, "text": "The platform shall be scalable.", "kind": "non_functional", "category": "scalability", "expected": ["RP001", "RP002"]}
+{"id": 5, "text": "Retention rules for audit logs are TBD.", "kind": "functional", "expected": ["RP003", "RP009"]}
+{"id": 6, "text": "The API shall validate the request body and shall return a 400 error for invalid input.", "kind": "functional", "expected": ["RP004"]}
+{"id": 7, "text": "The app should support offline mode if possible.", "kind": "functional", "expected": ["RP005"]}
+{"id": 8, "text": "The system shall never lose a submitted order.", "kind": "functional", "expected": ["RP006", "RP012"]}
+{"id": 9, "text": "The new search shall return results faster.", "kind": "functional", "expected": ["RP007"]}
+{"id": 10, "text": "Expense claims shall be approved before payment.", "kind": "functional", "expected": ["RP008"]}
+{"id": 11, "text": "Customers can export their invoices.", "kind": "functional", "expected": ["RP009"]}
+{"id": 12, "text": "It shall notify the account owner.", "kind": "functional", "expected": ["RP010"]}
+{"id": 13, "text": "Users shall be able to upload JPG, PNG, PDF etc.", "kind": "functional", "expected": ["RP011"]}
+{"id": 14, "text": "The system shall not store full card numbers.", "kind": "functional", "expected": ["RP012"]}
+{"id": 15, "text": "When a password reset is requested, the system shall email a single-use link valid for 30 minutes.", "kind": "functional", "expected": []}
+{"id": 16, "text": "The service shall be available 99.9% of the time per calendar month, excluding announced maintenance.", "kind": "non_functional", "category": "availability", "expected": []}
+{"id": 17, "text": "The interface shall conform to WCAG 2.2 level AA.", "kind": "non_functional", "category": "accessibility", "expected": []}
+{"id": 18, "text": "The application shall be secure.", "kind": "non_functional", "category": "security", "expected": ["RP001", "RP002"]}
+{"id": 19, "text": "Passwords shall be hashed with Argon2id before storage.", "kind": "non_functional", "category": "security", "expected": ["RP008"]}
+{"id": 20, "text": "The system shall handle a large number of concurrent users.", "kind": "non_functional", "category": "scalability", "expected": ["RP001", "RP002"]}
+{"id": 21, "text": "The report shall be generated in a timely manner.", "kind": "functional", "expected": ["RP001", "RP008"]}
+{"id": 22, "text": "The admin shall be able to deactivate a user account.", "kind": "functional", "expected": []}
+{"id": 23, "text": "If the payment provider is unavailable, the system shall queue the payment and retry every 5 minutes for 1 hour.", "kind": "functional", "expected": []}
+{"id": 24, "text": "The system shall provide appropriate error messages.", "kind": "functional", "expected": ["RP001"]}
+{"id": 25, "text": "The mobile app should work on iOS and Android, and should also support tablets.", "kind": "non_functional", "category": "compatibility", "expected": ["RP004"]}
+{"id": 26, "text": "All data shall be encrypted.", "kind": "non_functional", "category": "security", "expected": ["RP006", "RP008"]}
+{"id": 27, "text": "The system shall archive closed tickets after 90 days.", "kind": "functional", "expected": []}
+{"id": 28, "text": "The UI shall be modern and clean.", "kind": "functional", "expected": ["RP001"]}
+{"id": 29, "text": "Managers shall see a summary of their team's open requests, such as leave and expenses.", "kind": "functional", "expected": ["RP011"]}
+{"id": 30, "text": "The batch job shall complete within 30 minutes for up to 1 million records.", "kind": "non_functional", "category": "performance", "expected": []}
+{"id": 31, "text": "The system shall be highly available.", "kind": "non_functional", "category": "availability", "expected": ["RP002"]}
+{"id": 32, "text": "Notifications should be sent where appropriate.", "kind": "functional", "expected": ["RP005", "RP008"]}
+{"id": 33, "text": "This shall be configurable by administrators.", "kind": "functional", "expected": ["RP010"]}
+{"id": 34, "text": "The system shall log every failed sign-in attempt with the user name, source IP and timestamp.", "kind": "non_functional", "category": "observability", "expected": []}
+{"id": 35, "text": "The search results shall be ranked optimally.", "kind": "functional", "expected": ["RP007", "RP008"]}
+{"id": 36, "text": "The system shall respond quickly to user input.", "kind": "non_functional", "category": "performance", "expected": ["RP001", "RP002"]}
+{"id": 37, "text": "Users shall receive a reminder 24 hours before each appointment.", "kind": "functional", "expected": []}
+{"id": 38, "text": "The export format is to be decided.", "kind": "functional", "expected": ["RP003", "RP009"]}
+{"id": 39, "text": "Each invoice shall show the tax amount and/or the discount.", "kind": "functional", "expected": ["RP011"]}
+{"id": 40, "text": "The system shall always use the latest exchange rate.", "kind": "functional", "expected": ["RP006"]}
+{"id": 41, "text": "The service shall recover from a node failure within 60 seconds without data loss.", "kind": "non_functional", "category": "reliability", "expected": []}
+{"id": 42, "text": "The onboarding flow shall be easy to use.", "kind": "non_functional", "category": "usability", "expected": ["RP001", "RP002"]}
+{"id": 43, "text": "The system shall allow the user to cancel a subscription and shall refund unused days.", "kind": "functional", "expected": ["RP004"]}
+{"id": 44, "text": "The system shall comply with applicable regulations.", "kind": "non_functional", "category": "compliance", "expected": ["RP002"]}
+{"id": 45, "text": "Personal data shall be deleted within 30 days of an erasure request.", "kind": "non_functional", "category": "privacy", "expected": ["RP008"]}
+{"id": 46, "text": "The admin console shall support role-based access control with the roles viewer, editor and owner.", "kind": "non_functional", "category": "security", "expected": []}
+{"id": 47, "text": "The documentation shall be comprehensive.", "kind": "functional", "expected": ["RP001"]}
+{"id": 48, "text": "The system shall be robust against failures.", "kind": "non_functional", "category": "reliability", "expected": ["RP001", "RP002"]}
+{"id": 49, "text": "The system shall process refunds efficiently.", "kind": "functional", "expected": ["RP001"]}
+{"id": 50, "text": "Customers shall be able to download their data as JSON or CSV.", "kind": "functional", "expected": []}
+{"id": 51, "text": "The API shall respond fast, within 200 ms at p95.", "kind": "non_functional", "category": "performance", "expected": []}
+{"id": 52, "text": "The system shall support several payment methods.", "kind": "functional", "expected": ["RP001"]}
+{"id": 53, "text": "Users will be able to share reports.", "kind": "functional", "expected": ["RP009"]}
+{"id": 54, "text": "The system shall periodically back up the database.", "kind": "non_functional", "category": "reliability", "expected": ["RP001", "RP002"]}
+{"id": 55, "text": "The system shall not allow a booking in the past.", "kind": "functional", "expected": ["RP012"]}
+{"id": 56, "text": "Reports shall be printable, exportable and shareable.", "kind": "functional", "expected": ["RP004"]}
+{"id": 57, "text": "The search shall tolerate minor typos in product names.", "kind": "functional", "expected": ["RP001"]}
+{"id": 58, "text": "The page shall display the order status.", "kind": "functional", "expected": []}
+{"id": 59, "text": "They shall be able to edit drafts before submission.", "kind": "functional", "expected": ["RP010"]}
+{"id": 60, "text": "The system shall support up to 500 concurrent sessions with p95 latency under 400 ms.", "kind": "non_functional", "category": "scalability", "expected": []}

@@ -1,0 +1,34 @@
+name: reqproof
+description: Requirements quality gate (SARIF) and optional test-evidence verification
+branding: {icon: check-square, color: purple}
+inputs:
+  paths:
+    description: Requirement files or folders to analyze (space-separated)
+    required: true
+  fail-on:
+    description: fail | warn | never
+    default: fail
+  junit:
+    description: Optional JUnit XML path to verify against the spec
+    default: ""
+  version:
+    description: Git ref of reqproof to install
+    default: v0.1.0
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        REQPROOF_REF: ${{ inputs.version }}
+      run: pip install "reqproof @ git+https://github.com/SimayUgur/reqproof@${REQPROOF_REF}"
+    - shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: reqproof analyze $PATHS --sarif reqproof.sarif --fail-on "$FAIL_ON"
+    - shell: bash
+      if: ${{ inputs.junit != '' }}
+      env:
+        JUNIT: ${{ inputs.junit }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: reqproof verify --junit "$JUNIT" --fail-on "$FAIL_ON"

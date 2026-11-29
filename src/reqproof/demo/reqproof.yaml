@@ -1,0 +1,15 @@
+# reqproof configuration for the synthetic demo project.
+version: 1
+project: clinic-booking-demo
+provider:
+  name: offline
+quality:
+  nfr_checklist: [security, performance, availability, privacy, accessibility, observability]
+  gate: {max_errors: 0, max_warnings: 25, min_score: 70}
+verify:
+  command: [python, -m, pytest, -q, "--junitxml={junit}"]
+  timeout_seconds: 300
+  test_paths: [tests]
+  require: {must: verified, should: covered, could: none}
+hooks:
+  stop: warn

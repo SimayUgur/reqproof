@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "reqproof",
+  "description": "Requirements quality gates and test-evidence verification for Claude Code.",
+  "owner": { "name": "Simay Uğur", "url": "https://github.com/SimayUgur" },
+  "plugins": [
+    {
+      "name": "reqproof",
+      "source": "./plugin",
+      "description": "Lint requirements (ISO/IEC/IEEE 29148-oriented rules), draft traceable acceptance criteria, and block 'done' without passing, ID-linked tests.",
+      "category": "quality",
+      "tags": ["requirements", "acceptance-criteria", "traceability", "verification", "testing"]
+    }
+  ]
+}

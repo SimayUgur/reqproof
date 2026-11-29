@@ -1,0 +1,11 @@
+{
+  "name": "reqproof",
+  "displayName": "reqproof",
+  "version": "0.1.0",
+  "description": "Requirements quality gates, traceable acceptance criteria and test-evidence verification for AI coding agents.",
+  "author": { "name": "Simay Uğur", "url": "https://github.com/SimayUgur" },
+  "homepage": "https://github.com/SimayUgur/reqproof",
+  "repository": "https://github.com/SimayUgur/reqproof",
+  "license": "Apache-2.0",
+  "keywords": ["requirements", "acceptance-criteria", "traceability", "verification", "evidence", "sarif", "junit"]
+}

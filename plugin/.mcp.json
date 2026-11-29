@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "reqproof": {
+      "command": "reqproof",
+      "args": ["mcp"]
+    }
+  }
+}

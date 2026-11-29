@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0 — 2026-11-30 (first public alpha)
+- Requirements extraction from free text, notes and meeting transcripts with source line provenance.
+- Importers for Spec Kit `spec.md`, OpenSpec `spec.md` and Gherkin `.feature` (IDs preserved).
+- 16 requirement rules and 4 gap rules mapped to ISO/IEC/IEEE 29148 characteristics; readiness score; gate.
+- Stable IDs across runs; user story and Given/When/Then drafting.
+- Hand-off to Claude Code and Codex (`CLAUDE.md`/`AGENTS.md` managed block, `TASKS.md`, `.feature` files).
+- Verification from JUnit XML with requirement→criterion→test trace, policy gate and evidence records.
+- Claude Code plugin (skills, subagents, SessionStart/Stop hooks, MCP server) and marketplace manifest.
+- Optional LLM enrichment (Anthropic, OpenAI-compatible, Azure OpenAI) with provenance guard and token ledger.
+- Local web UI and REST API; SARIF, Markdown, CSV and Gherkin exports; synthetic demo project; rule benchmark.

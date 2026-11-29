@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>reqproof — requirements quality &amp; evidence</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="logo" aria-hidden="true">◆</span> reqproof</div>
+    <nav id="nav">
+      <a data-view="overview" class="active">Overview</a>
+      <a data-view="analyze">Analyze sources</a>
+      <a data-view="requirements">Requirements</a>
+      <a data-view="findings">Quality findings</a>
+      <a data-view="criteria">Stories &amp; criteria</a>
+      <a data-view="trace">Traceability &amp; evidence</a>
+      <a data-view="runs">Run history</a>
+      <a data-view="rules">Rules</a>
+    </nav>
+    <div class="sidebar-foot" id="workspace">local workspace</div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <h1 id="title">Overview</h1>
+      <div class="top-actions">
+        <span id="version" class="muted"></span>
+        <button id="refresh" class="ghost" type="button">Refresh</button>
+      </div>
+    </header>
+    <section id="view" aria-live="polite"></section>
+  </main>
+  <template id="empty">
+    <div class="empty card">
+      <h2>No specification yet</h2>
+      <p>Paste requirements, notes or a meeting transcript in <b>Analyze sources</b>, or run
+        <code>reqproof analyze &lt;files&gt;</code> in this folder.</p>
+    </div>
+  </template>
+</body>
+</html>
