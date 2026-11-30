@@ -2,8 +2,8 @@
 name: requirements-quality
 description: Turn messy requirements (notes, briefs, meeting transcripts, Spec Kit or OpenSpec specs, Gherkin) into a checked specification with stable IDs. Use when the user shares requirements, asks whether a spec is ready to build, or wants ambiguities, gaps and contradictions found before coding.
 license: Apache-2.0
-compatibility: Requires the reqproof CLI (pip install reqproof). Works offline; an LLM provider is optional.
-allowed-tools: Bash(reqproof analyze *) Bash(reqproof show *) Bash(reqproof rules) Read
+compatibility: Requires the reqproof CLI (install from https://github.com/SimayUgur/reqproof, see Setup). Works offline; an LLM provider is optional.
+allowed-tools: Bash(reqproof --version) Bash(reqproof init) Bash(reqproof analyze *) Bash(reqproof show *) Bash(reqproof rules) Read
 metadata:
   project: https://github.com/SimayUgur/reqproof
   version: 0.1.0
@@ -12,6 +12,19 @@ metadata:
 # Requirements quality gate
 
 Use the `reqproof` CLI. It is deterministic by default; never invent its output.
+
+## Setup (first use only)
+
+This skill drives the open-source `reqproof` CLI (Apache-2.0, https://github.com/SimayUgur/reqproof).
+Check that it is available with `reqproof --version`. If it is missing, do not install anything
+yourself: tell the user the skill needs the CLI and show them the command to run, then continue
+after they confirm:
+
+```bash
+pipx install "reqproof[all] @ git+https://github.com/SimayUgur/reqproof@v0.1.0"
+# or, inside the project's virtual environment:
+pip install "reqproof[all] @ git+https://github.com/SimayUgur/reqproof@v0.1.0"
+```
 
 ## Steps
 
@@ -29,7 +42,7 @@ Use the `reqproof` CLI. It is deterministic by default; never invent its output.
 
 ## Interpreting rules
 
-Run `reqproof rules` for the full list. Each rule names the ISO/IEC/IEEE 29148 characteristic it
+Run `reqproof rules` for the full list, or read [reference/rules.md](reference/rules.md). Each rule names the ISO/IEC/IEEE 29148 characteristic it
 protects (unambiguous, verifiable, singular, complete, consistent, ...). Severity guide:
 
 - `error` blocks the quality gate (default policy `max_errors: 0`).

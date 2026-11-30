@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Skills: consent-based setup section (the agent never installs the CLI itself) and corrected install
+  command (reqproof is not on PyPI yet).
+- `requirements-quality` skill ships a generated `reference/rules.md`.
+- `scripts/package_skills.py` builds deterministic standalone skill zips for marketplaces and directories.
+
 ## 0.1.0 — 2026-11-30 (first public alpha)
 - Requirements extraction from free text, notes and meeting transcripts with source line provenance.
 - Importers for Spec Kit `spec.md`, OpenSpec `spec.md` and Gherkin `.feature` (IDs preserved).

@@ -119,3 +119,42 @@ def test_agents_have_required_fields_and_verifiers_cannot_edit():
 def test_cli_rules_lists_all(capsys):
     assert main(["rules"]) == 0
     assert "RP014" in capsys.readouterr().out
+
+
+def _package_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("package_skills", REPO / "scripts" / "package_skills.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_skill_rules_reference_is_current():
+    pkg = _package_module()
+    assert (REPO / "plugin" / "skills" / "requirements-quality" / "reference" / "rules.md").read_text() == (
+        pkg.rules_markdown()
+    )
+
+
+def test_skill_zips_are_self_contained(tmp_path: Path, monkeypatch):
+    import zipfile
+
+    pkg = _package_module()
+    monkeypatch.setattr(pkg, "OUT", tmp_path)
+    archive = pkg.build_zip(REPO / "plugin" / "skills" / "requirements-quality")
+    names = zipfile.ZipFile(archive).namelist()
+    assert {
+        "requirements-quality/SKILL.md",
+        "requirements-quality/LICENSE",
+        "requirements-quality/README.md",
+        "requirements-quality/reference/rules.md",
+    } <= set(names)
+    assert pkg.build_zip(REPO / "plugin" / "skills" / "requirements-quality").read_bytes() == archive.read_bytes()
+
+
+def test_skills_never_install_software_themselves():
+    for skill in (REPO / "plugin" / "skills").glob("*/SKILL.md"):
+        text = skill.read_text()
+        assert "## Setup" in text and "do not install anything" in text
+        assert "pip install reqproof\n" not in text and "Bash(pip" not in text and "Bash(pipx" not in text
